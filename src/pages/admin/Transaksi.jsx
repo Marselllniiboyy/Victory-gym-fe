@@ -1,13 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-
-const dummyTransaksi = [
-    { id: 1, nama: "Made Marsel", noMember: "VG-2026-0051", paket: "Bulanan", metode: "QRIS", jumlah: 150000, tanggal: "2026-04-24", status: "lunas" },
-    { id: 2, nama: "Putu Aldi", noMember: "VG-2026-0050", paket: "Tahunan", metode: "Transfer", jumlah: 1200000, tanggal: "2026-04-23", status: "lunas" },
-    { id: 3, nama: "Ketut Rina", noMember: "VG-2026-0049", paket: "6 Bulanan", metode: "Tunai", jumlah: 600000, tanggal: "2026-04-22", status: "lunas" },
-    { id: 4, nama: "Wayan Budi", noMember: "VG-2026-0048", paket: "Harian", metode: "Tunai", jumlah: 15000, tanggal: "2026-04-24", status: "lunas" },
-    { id: 5, nama: "Nyoman Sari", noMember: "VG-2026-0047", paket: "Bulanan", metode: "QRIS", jumlah: 150000, tanggal: "2026-04-20", status: "lunas" },
-];
+import api from "../../api/axios";
 
 const filterOptions = ["Semua", "Hari Ini", "Tunai", "QRIS", "Transfer"];
 
@@ -17,26 +10,98 @@ const metodeColor = {
     Transfer: { text: "text-[#38bdf8]", bg: "bg-[#38bdf8]/10 border-[#38bdf8]/30" },
 };
 
+function ConfirmModal({ isOpen, onClose, onConfirm, title, message }) {
+    if (!isOpen) return null;
+    return (
+        <>
+            <div className="fixed inset-0 bg-black/80 z-[100] backdrop-blur-sm animate-fade-in" onClick={onClose} />
+            <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[90%] max-w-sm bg-[#111] border border-[#1e1e1e] rounded-3xl p-6 z-[110] animate-zoom-in">
+                <div className="w-16 h-16 bg-[#c0392b]/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#c0392b" strokeWidth="2.5">
+                        <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
+                    </svg>
+                </div>
+                <h3 className="text-white text-lg font-bold text-center mb-2">{title}</h3>
+                <p className="text-gray-500 text-sm text-center mb-6">{message}</p>
+                <div className="grid grid-cols-2 gap-3">
+                    <button onClick={onClose} className="bg-[#1e1e1e] border border-[#2a2a2a] text-gray-400 font-bold py-3.5 rounded-xl text-sm">Batal</button>
+                    <button onClick={onConfirm} className="bg-[#c0392b] text-white font-bold py-3.5 rounded-xl text-sm shadow-lg shadow-[#c0392b]/20">Konfirmasi</button>
+                </div>
+            </div>
+        </>
+    );
+}
+
+function ImageModal({ isOpen, onClose, imageUrl }) {
+    if (!isOpen) return null;
+    return (
+        <>
+            <div className="fixed inset-0 bg-black/90 z-[100] backdrop-blur-md animate-fade-in" onClick={onClose} />
+            <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[95%] max-w-lg z-[110] animate-zoom-in">
+                <div className="relative bg-[#111] rounded-3xl overflow-hidden border border-[#1e1e1e] shadow-2xl">
+                    <div className="p-4 border-b border-[#1e1e1e] flex justify-between items-center">
+                        <p className="text-white text-sm font-bold">Bukti Pembayaran</p>
+                        <button onClick={onClose} className="w-8 h-8 bg-[#1e1e1e] rounded-lg flex items-center justify-center">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#666" strokeWidth="2.5">
+                                <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+                            </svg>
+                        </button>
+                    </div>
+                    <div className="p-2 bg-[#0a0a0a]">
+                        <img 
+                            src={imageUrl} 
+                            alt="Bukti Transfer" 
+                            className="w-full h-auto max-h-[70vh] object-contain rounded-xl"
+                            onError={(e) => {
+                                e.target.src = "https://placehold.co/600x400/111/666?text=Gambar+Tidak+Ditemukan";
+                            }}
+                        />
+                    </div>
+                </div>
+            </div>
+        </>
+    );
+}
+
 export default function Transaksi() {
     const navigate = useNavigate();
     const [activeFilter, setActiveFilter] = useState("Semua");
     const [search, setSearch] = useState("");
     const [showSearch, setShowSearch] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [transaksi, setTransaksi] = useState([]);
+    
+    // Modals state
+    const [confirmModal, setConfirmModal] = useState({ isOpen: false, id: null, nama: "" });
+    const [imageModal, setImageModal] = useState({ isOpen: false, url: "" });
 
-    const [transaksi, setTransaksi] = useState(() => {
-        const saved = localStorage.getItem("victory_gym_transaksi");
-        if (saved) return JSON.parse(saved);
-        localStorage.setItem("victory_gym_transaksi", JSON.stringify(dummyTransaksi));
-        return dummyTransaksi;
-    });
+    const fetchTransaksi = async () => {
+        setLoading(true);
+        try {
+            const response = await api.get("/transactions");
+            const mapped = response.data.map(t => ({
+                ...t,
+                noMember: t.no_member
+            }));
+            setTransaksi(mapped);
+        } catch (err) {
+            console.error("Gagal mengambil data transaksi:", err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchTransaksi();
+    }, []);
 
     const today = new Date().toISOString().split("T")[0];
 
     const filtered = useMemo(() => {
         return transaksi.filter((t) => {
             const matchSearch =
-                t.nama.toLowerCase().includes(search.toLowerCase()) ||
-                t.noMember.toLowerCase().includes(search.toLowerCase());
+                (t.nama || "").toLowerCase().includes(search.toLowerCase()) ||
+                (t.noMember || "").toLowerCase().includes(search.toLowerCase());
             if (activeFilter === "Semua") return matchSearch;
             if (activeFilter === "Hari Ini") return t.tanggal === today && matchSearch;
             if (activeFilter === "Tunai") return t.metode === "Tunai" && matchSearch;
@@ -46,16 +111,46 @@ export default function Transaksi() {
         });
     }, [transaksi, search, activeFilter]);
 
-    const totalPendapatan = filtered.reduce((sum, t) => sum + t.jumlah, 0);
-    const pendapatanHariIni = transaksi
-        .filter((t) => t.tanggal === today)
-        .reduce((sum, t) => sum + t.jumlah, 0);
+    const handleConfirmPayment = async () => {
+        try {
+            await api.put(`/transactions/${confirmModal.id}`, { status: "lunas" });
+            setConfirmModal({ isOpen: false, id: null, nama: "" });
+            fetchTransaksi();
+        } catch (err) {
+            console.error(err);
+            alert("Gagal konfirmasi pembayaran");
+        }
+    };
 
     const formatRupiah = (amount) =>
         new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", minimumFractionDigits: 0 }).format(amount);
 
     const formatTanggal = (dateStr) =>
         new Date(dateStr).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+
+    if (loading) {
+        return (
+            <div className="min-h-screen w-full bg-[#0a0a0a] overflow-x-hidden pb-24">
+                <div className="bg-[#111] px-5 pt-12 pb-4 border-b border-[#1e1e1e]">
+                    <div className="h-8 w-32 bg-[#1e1e1e] rounded animate-pulse" />
+                </div>
+                <div className="px-4 mt-4 space-y-4">
+                    <div className="grid grid-cols-2 gap-3">
+                        <div className="h-24 bg-[#111] border border-[#1e1e1e] rounded-2xl animate-pulse" />
+                        <div className="h-24 bg-[#111] border border-[#1e1e1e] rounded-2xl animate-pulse" />
+                    </div>
+                    {[1, 2, 3].map(i => (
+                        <div key={i} className="h-40 bg-[#111] border border-[#1e1e1e] rounded-2xl animate-pulse" />
+                    ))}
+                </div>
+            </div>
+        );
+    }
+
+    const totalPendapatan = filtered.reduce((sum, t) => sum + (Number(t.jumlah) || 0), 0);
+    const pendapatanHariIni = transaksi
+        .filter((t) => t.tanggal === today)
+        .reduce((sum, t) => sum + (Number(t.jumlah) || 0), 0);
 
     return (
         <div className="min-h-screen w-full bg-[#0a0a0a] overflow-x-hidden pb-24">
@@ -108,7 +203,7 @@ export default function Transaksi() {
                         <p className="text-white text-lg font-bold leading-none mt-1">
                             {formatRupiah(pendapatanHariIni)}
                         </p>
-                        <p className="text-[#f39c12] text-xs mt-2">Total: {formatRupiah(transaksi.reduce((s, t) => s + t.jumlah, 0))}</p>
+                        <p className="text-[#f39c12] text-xs mt-2">Total: {formatRupiah(transaksi.reduce((s, t) => s + (Number(t.jumlah) || 0), 0))}</p>
                     </div>
                 </div>
 
@@ -149,7 +244,7 @@ export default function Transaksi() {
                                 <div className="flex justify-between items-start mb-3">
                                     <div className="flex items-center gap-3">
                                         <div className="w-10 h-10 bg-[#c0392b] rounded-xl flex items-center justify-center flex-shrink-0">
-                                            <span className="text-white text-sm font-bold">{t.nama.charAt(0)}</span>
+                                            <span className="text-white text-sm font-bold">{t.nama?.charAt(0)}</span>
                                         </div>
                                         <div>
                                             <p className="text-white text-sm font-bold">{t.nama}</p>
@@ -173,14 +268,40 @@ export default function Transaksi() {
                                     </div>
                                     <div className="bg-[#1a1a1a] rounded-xl p-2.5">
                                         <p className="text-gray-600 text-xs mb-1">Status</p>
-                                        <p className="text-[#4aef88] text-xs font-semibold capitalize">{t.status}</p>
+                                        <p className={`text-xs font-semibold capitalize ${t.status === "lunas" ? "text-[#4aef88]" : t.status === "pending" ? "text-[#f39c12]" : "text-red-500"}`}>
+                                            {t.status}
+                                        </p>
                                     </div>
                                 </div>
 
-                                {/* Amount */}
-                                <div className="bg-[#1a1a1a] rounded-xl px-4 py-3 flex justify-between items-center">
-                                    <p className="text-gray-500 text-xs uppercase tracking-wider">Total Pembayaran</p>
-                                    <p className="text-white text-sm font-bold">{formatRupiah(t.jumlah)}</p>
+                                {/* Amount & Actions */}
+                                <div className="bg-[#1a1a1a] rounded-xl px-4 py-3 flex justify-between items-center gap-4">
+                                    <div className="flex-1">
+                                        <p className="text-gray-500 text-[10px] uppercase tracking-wider">Total Pembayaran</p>
+                                        <p className="text-white text-sm font-bold">{formatRupiah(t.jumlah)}</p>
+                                    </div>
+                                    
+                                    {t.status === "pending" && (
+                                        <div className="flex gap-2">
+                                            {t.bukti_pembayaran && (
+                                                <button
+                                                    onClick={() => setImageModal({ isOpen: true, url: `${api.defaults.baseURL.replace('/api', '')}/storage/transactions/${t.bukti_pembayaran}` })}
+                                                    className="bg-[#1a1a1a] border border-[#2a2a2a] text-gray-400 text-xs font-bold px-4 py-2.5 rounded-xl flex items-center gap-2"
+                                                >
+                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" />
+                                                    </svg>
+                                                    Bukti SS
+                                                </button>
+                                            )}
+                                            <button
+                                                onClick={() => setConfirmModal({ isOpen: true, id: t.id, nama: t.nama })}
+                                                className="bg-[#c0392b] text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-transform active:scale-95 shadow-lg shadow-[#c0392b]/20"
+                                            >
+                                                Konfirmasi
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
 
                             </div>
@@ -228,6 +349,21 @@ export default function Transaksi() {
                     <span className="text-gray-600 text-[9px] font-black tracking-widest uppercase">Profil</span>
                 </button>
             </div>
+
+            {/* Modals */}
+            <ConfirmModal 
+                isOpen={confirmModal.isOpen}
+                onClose={() => setConfirmModal({ isOpen: false, id: null, nama: "" })}
+                onConfirm={handleConfirmPayment}
+                title="Konfirmasi Pembayaran"
+                message={`Apakah Anda yakin ingin mengonfirmasi pembayaran dari ${confirmModal.nama}? Membership akan langsung aktif.`}
+            />
+
+            <ImageModal 
+                isOpen={imageModal.isOpen}
+                onClose={() => setImageModal({ isOpen: false, url: "" })}
+                imageUrl={imageModal.url}
+            />
 
         </div>
     );

@@ -1,25 +1,55 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-
-const adminData = {
-    nama: "Admin Victory",
-    email: "admin@victorygym.id",
-    noHp: "+62 812-0000-0001",
-    role: "Administrator",
-    bergabungSejak: "1 Januari 2024",
-};
+import api from "../../api/axios";
 
 export default function ProfilAdmin() {
     const navigate = useNavigate();
     const [showLogoutModal, setShowLogoutModal] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [admin, setAdmin] = useState({
+        nama: "",
+        email: "",
+        role: "",
+        bergabungSejak: ""
+    });
+
+    const fetchAdminProfil = async () => {
+        setLoading(true);
+        try {
+            const response = await api.get("/user");
+            const data = response.data;
+            setAdmin({
+                nama: data.name,
+                email: data.email,
+                role: data.role === "admin" ? "Administrator" : data.role,
+                bergabungSejak: new Date(data.created_at).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })
+            });
+        } catch (err) {
+            console.error("Gagal mengambil profil admin:", err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchAdminProfil();
+    }, []);
 
     const handleLogout = () => {
         setShowLogoutModal(true);
     };
 
-    const confirmLogout = () => {
-        setShowLogoutModal(false);
-        navigate("/");
+    const confirmLogout = async () => {
+        try {
+            await api.post("/logout");
+        } catch (err) {
+            console.error("Gagal logout dari server:", err);
+        } finally {
+            localStorage.removeItem("victory_gym_token");
+            localStorage.removeItem("victory_gym_user");
+            setShowLogoutModal(false);
+            navigate("/");
+        }
     };
 
     const menuItems = [
@@ -28,6 +58,25 @@ export default function ProfilAdmin() {
         { label: "Transaksi", icon: "trans", color: "#f39c12", path: "/admin/transaksi" },
         { label: "Ubah Password", icon: "lock", color: "#a78bfa", path: null },
     ];
+
+    if (loading) {
+        return (
+            <div className="min-h-screen w-full bg-[#0a0a0a] overflow-x-hidden pb-24">
+                <div className="bg-[#111] px-5 pt-12 pb-4 border-b border-[#1e1e1e]">
+                    <div className="h-6 w-32 bg-[#1e1e1e] rounded animate-pulse mx-auto" />
+                </div>
+                <div className="px-4 mt-4 flex flex-col items-center py-6">
+                    <div className="w-20 h-20 bg-[#1e1e1e] rounded-3xl animate-pulse mb-3" />
+                    <div className="h-6 w-40 bg-[#1e1e1e] rounded animate-pulse mb-2" />
+                    <div className="h-4 w-24 bg-[#1e1e1e] rounded animate-pulse" />
+                </div>
+                <div className="px-4 space-y-3">
+                    <div className="h-32 bg-[#111] border border-[#1e1e1e] rounded-2xl animate-pulse" />
+                    <div className="h-48 bg-[#111] border border-[#1e1e1e] rounded-2xl animate-pulse" />
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen w-full bg-[#0a0a0a] overflow-x-hidden pb-24">
@@ -48,11 +97,11 @@ export default function ProfilAdmin() {
                 {/* Avatar */}
                 <div className="flex flex-col items-center py-6">
                     <div className="w-20 h-20 bg-[#c0392b] rounded-3xl flex items-center justify-center mb-3">
-                        <span className="text-white text-3xl font-bold">AV</span>
+                        <span className="text-white text-3xl font-bold">{admin.nama?.charAt(0)}</span>
                     </div>
-                    <p className="text-white text-lg font-bold">{adminData.nama}</p>
+                    <p className="text-white text-lg font-bold">{admin.nama}</p>
                     <div className="bg-[#c0392b]/10 border border-[#c0392b]/30 rounded-lg px-4 py-1 mt-2">
-                        <p className="text-[#c0392b] text-xs font-semibold">{adminData.role}</p>
+                        <p className="text-[#c0392b] text-xs font-semibold">{admin.role}</p>
                     </div>
                 </div>
 
@@ -62,13 +111,13 @@ export default function ProfilAdmin() {
                         <p className="text-gray-500 text-xs uppercase tracking-widest">Informasi Akun</p>
                     </div>
                     {[
-                        { label: "Email", value: adminData.email },
-                        { label: "No. HP", value: adminData.noHp },
-                        { label: "Bergabung Sejak", value: adminData.bergabungSejak },
+                        { label: "Email", value: admin.email },
+                        { label: "Role", value: admin.role },
+                        { label: "Bergabung Sejak", value: admin.bergabungSejak },
                     ].map((item, i, arr) => (
                         <div key={i} className={`px-4 py-3 flex justify-between items-center ${i < arr.length - 1 ? "border-b border-[#1a1a1a]" : ""}`}>
                             <p className="text-gray-500 text-sm">{item.label}</p>
-                            <p className="text-white text-sm font-medium">{item.value}</p>
+                            <p className="text-white text-sm font-medium text-right">{item.value}</p>
                         </div>
                     ))}
                 </div>

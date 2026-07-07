@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import api from "../../api/axios";
 
 const paketOptions = [
     { label: "Harian", hari: 1 },
@@ -67,37 +68,37 @@ export default function TambahMember() {
         return newErrors;
     };
 
-    const handleSubmit = () => {
+    const handleSubmit = async () => {
         const newErrors = validate();
         if (Object.keys(newErrors).length > 0) {
             setErrors(newErrors);
-            // scroll to top
             window.scrollTo({ top: 0, behavior: "smooth" });
             return;
         }
 
-        // Logic Simpan ke LocalStorage
-        const savedMembers = localStorage.getItem("victory_gym_members");
-        const currentMembers = savedMembers ? JSON.parse(savedMembers) : [];
+        try {
+            const payload = {
+                nama: form.nama,
+                no_member: form.noMember,
+                paket: form.paket,
+                no_hp: form.noHp,
+                email: form.email,
+                jenis_kelamin: form.jenisKelamin,
+                tanggal_lahir: form.tanggalLahir,
+                alamat: form.alamat,
+                tanggal_mulai: form.tanggalMulai,
+                tanggal_selesai: tanggalSelesai,
+                metode_pembayaran: form.metodePembayaran,
+                catatan: form.catatan,
+                status: "aktif",
+            };
 
-        const newMember = {
-            id: Date.now(),
-            nama: form.nama,
-            noMember: form.noMember,
-            paket: form.paket,
-            sisaHari: selectedPaket ? selectedPaket.hari : 0,
-            status: "aktif",
-            noHp: form.noHp,
-            email: form.email,
-            metodePembayaran: form.metodePembayaran,
-            tanggalMulai: form.tanggalMulai,
-            tanggalSelesai: tanggalSelesai
-        };
-
-        const updatedMembers = [newMember, ...currentMembers];
-        localStorage.setItem("victory_gym_members", JSON.stringify(updatedMembers));
-
-        setShowSuccess(true);
+            await api.post("/members", payload);
+            setShowSuccess(true);
+        } catch (err) {
+            console.error("Gagal menambah member:", err);
+            alert("Gagal menambah member. Silakan coba lagi.");
+        }
     };
 
     const handleConfirmSuccess = () => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Html5Qrcode } from "html5-qrcode";
+import api from "../../api/axios";
 
 export default function ScanQR() {
     const navigate = useNavigate();
@@ -9,8 +10,30 @@ export default function ScanQR() {
     const [result, setResult] = useState(null);
     const [error, setError] = useState("");
     const [memberFound, setMemberFound] = useState(null);
+    const [history, setHistory] = useState([]);
+    const [loading, setLoading] = useState(true);
+
+    const fetchHistory = async () => {
+        setLoading(true);
+        try {
+            const response = await api.get("/attendances");
+            const mapped = response.data.map(c => ({
+                ...c,
+                noMember: c.no_member,
+                sisaHari: c.sisa_hari,
+                waktu: c.waktu.substring(0, 5),
+                tanggal: new Date(c.tanggal).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })
+            }));
+            setHistory(mapped);
+        } catch (err) {
+            console.error("Gagal mengambil riwayat check-in:", err);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     useEffect(() => {
+        fetchHistory();
         return () => {
             if (scannerRef.current) {
                 scannerRef.current.stop().catch(() => { });
@@ -51,7 +74,7 @@ export default function ScanQR() {
         setScanning(false);
     };
 
-    const handleScanResult = (text) => {
+    const handleScanResult = async (text) => {
         setResult(text);
 
         // Format QR: VICTORYGYM:VG-2026-XXXX:NamaMember
@@ -62,30 +85,26 @@ export default function ScanQR() {
         }
 
         const noMember = parts[1];
-        const saved = localStorage.getItem("victory_gym_members");
-        const members = saved ? JSON.parse(saved) : [];
-        const found = members.find((m) => m.noMember === noMember);
-
-        if (found) {
-            // Catat check-in
+        
+        try {
+            const response = await api.post("/attendances/check-in", { no_member: noMember });
+            const data = response.data;
+            
             const checkInData = {
-                noMember: found.noMember,
-                nama: found.nama,
-                waktu: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
-                tanggal: new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }),
-                paket: found.paket,
-                sisaHari: found.sisaHari,
-                status: found.status,
+                valid: true,
+                noMember: data.no_member,
+                nama: data.nama,
+                waktu: data.waktu.substring(0, 5),
+                tanggal: new Date(data.tanggal).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }),
+                paket: data.paket,
+                sisaHari: data.sisa_hari,
+                status: data.status,
             };
 
-            // Simpan riwayat check-in
-            const savedCheckins = localStorage.getItem("victory_gym_checkins");
-            const checkins = savedCheckins ? JSON.parse(savedCheckins) : [];
-            checkins.unshift(checkInData);
-            localStorage.setItem("victory_gym_checkins", JSON.stringify(checkins.slice(0, 50)));
-
-            setMemberFound({ valid: true, ...checkInData });
-        } else {
+            setMemberFound(checkInData);
+            fetchHistory(); // Refresh history
+        } catch (err) {
+            console.error("Gagal check-in:", err);
             setMemberFound({ valid: false, noMember });
         }
     };
@@ -96,14 +115,24 @@ export default function ScanQR() {
         setError("");
     };
 
-    // Load riwayat check-in hari ini
-    const todayCheckins = (() => {
-        const saved = localStorage.getItem("victory_gym_checkins");
-        if (!saved) return [];
-        const all = JSON.parse(saved);
-        const today = new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
-        return all.filter((c) => c.tanggal === today).slice(0, 5);
-    })();
+    const todayCheckins = history.slice(0, 5);
+
+    if (loading) {
+        return (
+            <div className="min-h-screen w-full bg-[#0a0a0a] overflow-x-hidden pb-24">
+                <div className="bg-[#111] px-5 pt-12 pb-4 border-b border-[#1e1e1e]">
+                    <div className="h-8 w-40 bg-[#1e1e1e] rounded animate-pulse" />
+                </div>
+                <div className="px-4 mt-4 space-y-4">
+                    <div className="h-64 bg-[#111] border border-[#1e1e1e] rounded-3xl animate-pulse" />
+                    <div className="space-y-2">
+                        <div className="h-4 w-32 bg-[#1e1e1e] rounded animate-pulse" />
+                        <div className="h-20 bg-[#111] border border-[#1e1e1e] rounded-2xl animate-pulse" />
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen w-full bg-[#0a0a0a] overflow-x-hidden pb-24">
@@ -234,9 +263,9 @@ export default function ScanQR() {
                                 <div className="bg-[#1a1a1a] rounded-xl p-3 col-span-2">
                                     <p className="text-gray-600 text-xs mb-1">Status Keanggotaan</p>
                                     <div className="flex items-center gap-2">
-                                        <div className={`w-2 h-2 rounded-full ${memberFound.status === "aktif" ? "bg-[#4aef88]" : "bg-[#f39c12]"}`}></div>
-                                        <p className={`text-sm font-semibold capitalize ${memberFound.status === "aktif" ? "text-[#4aef88]" : "text-[#f39c12]"}`}>
-                                            {memberFound.status === "hampir" ? "Hampir Expired" : "Aktif"}
+                                        <div className={`w-2 h-2 rounded-full ${memberFound.status === "aktif" ? "bg-[#4aef88]" : memberFound.status === "hampir" ? "bg-[#f39c12]" : "bg-[#c0392b]"}`}></div>
+                                        <p className={`text-sm font-semibold capitalize ${memberFound.status === "aktif" ? "text-[#4aef88]" : memberFound.status === "hampir" ? "text-[#f39c12]" : "text-[#c0392b]"}`}>
+                                            {memberFound.status === "hampir" ? "Hampir Expired" : memberFound.status === "expired" ? "Expired" : "Aktif"}
                                         </p>
                                     </div>
                                 </div>

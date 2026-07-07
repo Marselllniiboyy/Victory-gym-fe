@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import api from "../../api/axios";
 
 const paketOptions = [
     { label: "Harian", hari: 1 },
@@ -23,6 +24,7 @@ export default function EditMember() {
     const [errors, setErrors] = useState({});
     const [showSuccess, setShowSuccess] = useState(false);
     const [notFound, setNotFound] = useState(false);
+    const [loading, setLoading] = useState(true);
 
     const [form, setForm] = useState({
         nama: "",
@@ -32,7 +34,7 @@ export default function EditMember() {
         jenisKelamin: "",
         tanggalLahir: "",
         paket: "",
-        tanggalMulai: getTodayDate(),
+        tanggalMulai: "",
         noMember: "",
         metodePembayaran: "",
         status: "aktif",
@@ -40,25 +42,34 @@ export default function EditMember() {
     });
 
     useEffect(() => {
-        const saved = localStorage.getItem("victory_gym_members");
-        if (!saved) { setNotFound(true); return; }
-        const members = JSON.parse(saved);
-        const found = members.find((m) => String(m.id) === String(id));
-        if (!found) { setNotFound(true); return; }
-        setForm({
-            nama: found.nama || "",
-            noHp: found.noHp || "",
-            email: found.email || "",
-            alamat: found.alamat || "",
-            jenisKelamin: found.jenisKelamin || "",
-            tanggalLahir: found.tanggalLahir || "",
-            paket: found.paket || "",
-            tanggalMulai: found.tanggalMulai || getTodayDate(),
-            noMember: found.noMember || "",
-            metodePembayaran: found.metodePembayaran || "",
-            status: found.status || "aktif",
-            catatan: found.catatan || "",
-        });
+        const fetchMember = async () => {
+            setLoading(true);
+            try {
+                const response = await api.get(`/members/${id}`);
+                const data = response.data;
+                setForm({
+                    nama: data.nama || "",
+                    noHp: data.no_hp || "",
+                    email: data.email || "",
+                    alamat: data.alamat || "",
+                    jenisKelamin: data.jenis_kelamin || "",
+                    tanggalLahir: data.tanggal_lahir || "",
+                    paket: data.paket || "",
+                    tanggalMulai: data.tanggal_mulai || "",
+                    noMember: data.no_member || "",
+                    metodePembayaran: data.metode_pembayaran || "",
+                    status: data.status || "aktif",
+                    catatan: data.catatan || "",
+                });
+            } catch (err) {
+                console.error("Gagal mengambil data member:", err);
+                setNotFound(true);
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchMember();
     }, [id]);
 
     const selectedPaket = paketOptions.find((p) => p.label === form.paket);
@@ -81,7 +92,7 @@ export default function EditMember() {
         return newErrors;
     };
 
-    const handleSubmit = () => {
+    const handleSubmit = async () => {
         const newErrors = validate();
         if (Object.keys(newErrors).length > 0) {
             setErrors(newErrors);
@@ -89,22 +100,29 @@ export default function EditMember() {
             return;
         }
 
-        const saved = localStorage.getItem("victory_gym_members");
-        const members = saved ? JSON.parse(saved) : [];
-        const updated = members.map((m) => {
-            if (String(m.id) === String(id)) {
-                return {
-                    ...m,
-                    ...form,
-                    sisaHari: selectedPaket ? selectedPaket.hari : m.sisaHari,
-                    tanggalSelesai,
-                };
-            }
-            return m;
-        });
+        try {
+            const payload = {
+                nama: form.nama,
+                no_member: form.noMember,
+                paket: form.paket,
+                no_hp: form.noHp,
+                email: form.email,
+                jenis_kelamin: form.jenisKelamin,
+                tanggal_lahir: form.tanggalLahir,
+                alamat: form.alamat,
+                tanggal_mulai: form.tanggalMulai,
+                tanggal_selesai: tanggalSelesai,
+                metode_pembayaran: form.metodePembayaran,
+                catatan: form.catatan,
+                status: form.status,
+            };
 
-        localStorage.setItem("victory_gym_members", JSON.stringify(updated));
-        setShowSuccess(true);
+            await api.put(`/members/${id}`, payload);
+            setShowSuccess(true);
+        } catch (err) {
+            console.error("Gagal memperbarui member:", err);
+            alert("Gagal memperbarui data member.");
+        }
     };
 
     if (notFound) {

@@ -1,41 +1,63 @@
-import { useRef } from "react";
+import { useRef, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { toPng } from "html-to-image";
-
-const memberData = {
-    noMember: "VG-2026-0051",
-    nama: "Made Marsel",
-    paket: "Bulanan",
-    berlakuHingga: "20 Mei 2026",
-    totalKunjungan: 48,
-};
-
-const recentVisits = [
-    { label: "Hari ini", time: "09:32", active: true },
-    { label: "Kemarin", time: "07:15", active: false },
-    { label: "18 Apr 2026", time: "08:45", active: false },
-];
+import api from "../../api/axios";
 
 export default function KartuDigital() {
     const navigate = useNavigate();
     const kartuRef = useRef(null);
+    const [loading, setLoading] = useState(true);
+    const [data, setData] = useState(null);
+
+    const fetchData = async () => {
+        setLoading(true);
+        try {
+            const response = await api.get("/member/dashboard");
+            setData(response.data);
+        } catch (err) {
+            console.error("Gagal mengambil data kartu member:", err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchData();
+    }, []);
 
     const handleDownload = async () => {
-        if (!kartuRef.current) return;
+        if (!kartuRef.current || !data) return;
         try {
             const dataUrl = await toPng(kartuRef.current, {
                 backgroundColor: "#111111",
                 pixelRatio: 2,
             });
             const link = document.createElement("a");
-            link.download = `KartuMember_${memberData.noMember}.png`;
+            link.download = `KartuMember_${data.member.no_member}.png`;
             link.href = dataUrl;
             link.click();
         } catch (err) {
             console.error("Gagal download kartu:", err);
         }
     };
+
+    if (loading) {
+        return (
+            <div className="min-h-screen w-full bg-[#0a0a0a] overflow-x-hidden pb-24">
+                <div className="bg-[#111] px-5 pt-12 pb-4 border-b border-[#1e1e1e]">
+                    <div className="h-6 w-40 bg-[#1e1e1e] rounded animate-pulse mx-auto" />
+                </div>
+                <div className="px-4 mt-6">
+                    <div className="h-96 bg-[#111] border border-[#1e1e1e] rounded-3xl animate-pulse" />
+                </div>
+            </div>
+        );
+    }
+
+    if (!data) return null;
+
+    const { member, stats, recent_visits } = data;
 
     return (
         <div className="min-h-screen w-full bg-[#0a0a0a] overflow-x-hidden pb-24">
@@ -75,8 +97,8 @@ export default function KartuDigital() {
                                 <p className="text-gray-600 text-xs">Fitness For Everyone</p>
                             </div>
                         </div>
-                        <div className="bg-[#c0392b] rounded-lg px-3 py-1">
-                            <p className="text-white text-xs font-bold">AKTIF</p>
+                        <div className={`bg-[#c0392b] rounded-lg px-3 py-1 ${member.status === 'expired' ? 'opacity-50' : ''}`}>
+                            <p className="text-white text-[10px] font-bold uppercase tracking-widest">{member.status}</p>
                         </div>
                     </div>
 
@@ -84,7 +106,7 @@ export default function KartuDigital() {
                     <div className="flex justify-center mb-5 relative z-10">
                         <div className="bg-white rounded-2xl p-3">
                             <QRCodeSVG
-                                value={`VICTORYGYM:${memberData.noMember}:${memberData.nama}`}
+                                value={`VICTORYGYM:${member.no_member}:${member.nama}`}
                                 size={140}
                                 bgColor="#ffffff"
                                 fgColor="#111111"
@@ -94,33 +116,35 @@ export default function KartuDigital() {
                     </div>
 
                     {/* Nomor Member */}
-                    <p className="text-gray-500 text-xs text-center tracking-widest uppercase mb-1 relative z-10">
+                    <p className="text-gray-500 text-[10px] text-center tracking-widest uppercase mb-1 relative z-10 font-bold">
                         No. Member
                     </p>
-                    <p className="text-[#c0392b] text-sm font-bold text-center tracking-[3px] mb-4 relative z-10">
-                        {memberData.noMember}
+                    <p className="text-[#c0392b] text-base font-bold text-center tracking-[3px] mb-4 relative z-10">
+                        {member.no_member}
                     </p>
 
                     {/* Member Info */}
                     <div className="border-t border-[#2a2a2a] pt-4 relative z-10">
                         <div className="flex justify-between mb-3">
                             <div>
-                                <p className="text-gray-600 text-xs uppercase tracking-wider mb-1">Nama</p>
-                                <p className="text-white text-sm font-bold">{memberData.nama}</p>
+                                <p className="text-gray-600 text-[10px] uppercase tracking-wider mb-1 font-bold">Nama</p>
+                                <p className="text-white text-sm font-bold">{member.nama}</p>
                             </div>
                             <div className="text-right">
-                                <p className="text-gray-600 text-xs uppercase tracking-wider mb-1">Paket</p>
-                                <p className="text-white text-sm font-bold">{memberData.paket}</p>
+                                <p className="text-gray-600 text-[10px] uppercase tracking-wider mb-1 font-bold">Paket</p>
+                                <p className="text-white text-sm font-bold">{member.paket}</p>
                             </div>
                         </div>
                         <div className="flex justify-between">
                             <div>
-                                <p className="text-gray-600 text-xs uppercase tracking-wider mb-1">Berlaku Hingga</p>
-                                <p className="text-white text-sm font-semibold">{memberData.berlakuHingga}</p>
+                                <p className="text-gray-600 text-[10px] uppercase tracking-wider mb-1 font-bold">Berlaku Hingga</p>
+                                <p className="text-white text-sm font-semibold">
+                                    {member.tgl_habis ? new Date(member.tgl_habis).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }) : "-"}
+                                </p>
                             </div>
                             <div className="text-right">
-                                <p className="text-gray-600 text-xs uppercase tracking-wider mb-1">Kunjungan</p>
-                                <p className="text-white text-sm font-semibold">{memberData.totalKunjungan}x total</p>
+                                <p className="text-gray-600 text-[10px] uppercase tracking-wider mb-1 font-bold">Kunjungan</p>
+                                <p className="text-white text-sm font-semibold">{stats.total_visits}x total</p>
                             </div>
                         </div>
                     </div>
@@ -130,7 +154,7 @@ export default function KartuDigital() {
                 <div className="grid grid-cols-2 gap-3">
                     <button
                         onClick={handleDownload}
-                        className="bg-[#c0392b] hover:bg-[#a93226] rounded-2xl py-4 flex items-center justify-center gap-2 transition-colors"
+                        className="bg-[#c0392b] hover:bg-[#a93226] rounded-2xl py-4 flex items-center justify-center gap-2 transition-colors active:scale-95"
                     >
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -142,10 +166,10 @@ export default function KartuDigital() {
                     <button
                         onClick={() => {
                             if (navigator.share) {
-                                navigator.share({ title: "Kartu Member Victory Gym", text: memberData.noMember });
+                                navigator.share({ title: "Kartu Member Victory Gym", text: member.no_member });
                             }
                         }}
-                        className="bg-[#1c1c1c] border border-[#2a2a2a] hover:border-[#555] rounded-2xl py-4 flex items-center justify-center gap-2 transition-colors"
+                        className="bg-[#1c1c1c] border border-[#2a2a2a] hover:border-[#555] rounded-2xl py-4 flex items-center justify-center gap-2 transition-colors active:scale-95"
                     >
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#aaa" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
@@ -163,29 +187,35 @@ export default function KartuDigital() {
                         <line x1="12" y1="8" x2="12" y2="12" />
                         <line x1="12" y1="16" x2="12.01" y2="16" />
                     </svg>
-                    <p className="text-[#a0852a] text-xs leading-relaxed">
+                    <p className="text-[#a0852a] text-[10px] leading-relaxed font-medium">
                         Download atau screenshot kartu ini, simpan di HP kamu. Tunjukkan ke admin saat masuk gym untuk di-scan.
                     </p>
                 </div>
 
                 {/* Recent Visits */}
                 <div>
-                    <p className="text-gray-500 text-xs uppercase tracking-widest mb-3">Riwayat Kunjungan</p>
+                    <p className="text-gray-500 text-[10px] font-bold uppercase tracking-widest mb-3 ml-1">Riwayat Kunjungan</p>
                     <div className="bg-[#111] rounded-2xl overflow-hidden border border-[#1e1e1e]">
-                        {recentVisits.map((visit, i) => (
-                            <div
-                                key={i}
-                                className={`px-4 py-3 flex justify-between items-center ${i < recentVisits.length - 1 ? "border-b border-[#1a1a1a]" : ""}`}
-                            >
-                                <div className="flex items-center gap-3">
-                                    <div className={`w-2 h-2 rounded-full ${visit.active ? "bg-[#4aef88]" : "bg-[#555]"}`}></div>
-                                    <p className={`text-sm font-medium ${visit.active ? "text-white" : "text-gray-500"}`}>
-                                        {visit.label}
-                                    </p>
+                        {recent_visits.length > 0 ? (
+                            recent_visits.map((visit, i) => (
+                                <div
+                                    key={i}
+                                    className={`px-4 py-3 flex justify-between items-center ${i < recent_visits.length - 1 ? "border-b border-[#1a1a1a]" : ""}`}
+                                >
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-2 h-2 rounded-full bg-[#4aef88]"></div>
+                                        <p className="text-sm font-medium text-white">
+                                            {visit.label}
+                                        </p>
+                                    </div>
+                                    <p className="text-gray-600 text-[10px] font-bold">{visit.waktu}</p>
                                 </div>
-                                <p className="text-gray-600 text-xs">{visit.time}</p>
+                            ))
+                        ) : (
+                            <div className="p-8 text-center">
+                                <p className="text-gray-600 text-xs italic">Belum ada riwayat kunjungan.</p>
                             </div>
-                        ))}
+                        )}
                     </div>
                 </div>
 

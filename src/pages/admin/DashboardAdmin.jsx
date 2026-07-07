@@ -1,36 +1,67 @@
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-
-// Data dummy untuk grafik pendapatan
-const weeklyRevenue = [
-    { day: "Sen", amount: 1200000 },
-    { day: "Sel", amount: 800000 },
-    { day: "Rab", amount: 2100000 },
-    { day: "Kam", amount: 1500000 },
-    { day: "Jum", amount: 1900000 },
-    { day: "Sab", amount: 2800000 },
-    { day: "Min", amount: 2400000 },
-];
+import api from "../../api/axios";
 
 export default function DashboardAdmin() {
     const navigate = useNavigate();
-    const [members, setMembers] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [stats, setStats] = useState({
+        total_members: 0,
+        active_members: 0,
+        expiring_soon: 0,
+        total_revenue_month: 0,
+        weekly_revenue: [],
+        recent_members: []
+    });
+
+    const fetchDashboardData = async () => {
+        setLoading(true);
+        try {
+            const response = await api.get("/dashboard");
+            setStats(response.data);
+        } catch (err) {
+            console.error("Gagal mengambil data dashboard:", err);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     useEffect(() => {
-        const saved = localStorage.getItem("victory_gym_members");
-        if (saved) {
-            setMembers(JSON.parse(saved));
-        }
+        fetchDashboardData();
     }, []);
 
-    const totalMembers = members.length;
-    const activeMembers = members.filter(m => m.status === "aktif" || m.status === "hampir").length;
-    const expiringSoon = members.filter(m => m.status === "hampir").length;
-    
-    // Simulasi total revenue bulan ini
-    const totalRevenue = totalMembers * 150000; // Asumsi rata-rata 150k per member
+    const { active_members, expiring_soon, total_revenue_month, weekly_revenue, recent_members } = stats;
 
-    const maxRevenue = Math.max(...weeklyRevenue.map(d => d.amount));
+    const maxRevenue = weekly_revenue.length > 0 
+        ? Math.max(...weekly_revenue.map(d => d.amount)) 
+        : 0;
+
+    if (loading) {
+        return (
+            <div className="min-h-screen w-full bg-[#0a0a0a] text-white pb-24 overflow-x-hidden">
+                {/* Header Skeleton */}
+                <div className="bg-[#111] px-5 pt-12 pb-8 border-b border-[#1e1e1e] rounded-b-[40px]">
+                    <div className="flex justify-between items-start mb-6">
+                        <div className="space-y-2">
+                            <div className="h-3 w-24 bg-[#1e1e1e] rounded-full animate-pulse" />
+                            <div className="h-8 w-40 bg-[#1e1e1e] rounded-lg animate-pulse" />
+                        </div>
+                        <div className="w-12 h-12 bg-[#1e1e1e] rounded-2xl animate-pulse" />
+                    </div>
+                    <div className="h-32 bg-[#1e1e1e] rounded-3xl animate-pulse" />
+                </div>
+
+                <div className="px-5 mt-[-20px] relative z-10 space-y-6">
+                    <div className="grid grid-cols-2 gap-4">
+                        <div className="h-28 bg-[#111] border border-[#1e1e1e] rounded-3xl animate-pulse" />
+                        <div className="h-28 bg-[#111] border border-[#1e1e1e] rounded-3xl animate-pulse" />
+                    </div>
+                    <div className="h-48 bg-[#111] border border-[#1e1e1e] rounded-3xl animate-pulse" />
+                    <div className="h-40 bg-[#111] border border-[#1e1e1e] rounded-3xl animate-pulse" />
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen w-full bg-[#0a0a0a] text-white pb-24 overflow-x-hidden">
@@ -50,15 +81,12 @@ export default function DashboardAdmin() {
                 {/* Main Stats highlight */}
                 <div className="bg-gradient-to-br from-[#c0392b] to-[#8e2a1e] rounded-3xl p-6 shadow-2xl shadow-red-900/40 relative overflow-hidden group">
                     <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -mr-16 -mt-16 blur-3xl group-hover:scale-150 transition-transform duration-700" />
-                    <p className="text-white/70 text-xs uppercase tracking-widest font-bold mb-1">Total Pendapatan (Estimasi)</p>
-                    <h2 className="text-3xl font-black tracking-tight mb-4">Rp {totalRevenue.toLocaleString("id-ID")}</h2>
+                    <p className="text-white/70 text-xs uppercase tracking-widest font-bold mb-1">Total Pendapatan (Bulan Ini)</p>
+                    <h2 className="text-3xl font-black tracking-tight mb-4">Rp {total_revenue_month.toLocaleString("id-ID")}</h2>
                     <div className="flex gap-4">
                         <div className="flex items-center gap-1.5 bg-white/10 rounded-full px-3 py-1">
                             <span className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
-                            <span className="text-[10px] font-bold text-white uppercase tracking-wider">+12% vs lalu</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 bg-black/10 rounded-full px-3 py-1 border border-white/5">
-                            <span className="text-[10px] font-bold text-white uppercase tracking-wider">32 Transaksi</span>
+                            <span className="text-[10px] font-bold text-white uppercase tracking-wider">Live Stats</span>
                         </div>
                     </div>
                 </div>
@@ -70,13 +98,13 @@ export default function DashboardAdmin() {
                 <div className="grid grid-cols-2 gap-4">
                     <StatBox 
                         label="Member Aktif" 
-                        value={activeMembers} 
+                        value={active_members} 
                         icon={<UsersIcon color="#4aef88" />} 
                         color="#4aef88"
                     />
                     <StatBox 
                         label="Expiring Soon" 
-                        value={expiringSoon} 
+                        value={expiring_soon} 
                         icon={<AlertIcon color="#f39c12" />} 
                         color="#f39c12"
                     />
@@ -90,8 +118,8 @@ export default function DashboardAdmin() {
                     </div>
                     
                     <div className="flex justify-between items-end h-32 gap-2 px-1">
-                        {weeklyRevenue.map((d, i) => {
-                            const barHeight = (d.amount / maxRevenue) * 100;
+                        {weekly_revenue.map((d, i) => {
+                            const barHeight = maxRevenue > 0 ? (d.amount / maxRevenue) * 100 : 0;
                             return (
                                 <div key={i} className="flex-1 flex flex-col items-center gap-2 group">
                                     <div className="w-full flex items-end justify-center h-24 relative">
@@ -99,7 +127,6 @@ export default function DashboardAdmin() {
                                             className="w-full max-w-[12px] bg-gradient-to-t from-[#c0392b] to-[#ff473d] rounded-full transition-all duration-1000 ease-out group-hover:scale-x-125"
                                             style={{ height: `${barHeight}%` }}
                                         />
-                                        {/* Tooltip on hover */}
                                         <div className="absolute bottom-full mb-2 bg-[#1e1e1e] border border-[#2a2a2a] px-1.5 py-0.5 rounded text-[8px] font-bold opacity-0 group-hover:opacity-100 transition-opacity">
                                             {(d.amount/1000).toFixed(0)}k
                                         </div>
@@ -139,8 +166,8 @@ export default function DashboardAdmin() {
                         <button onClick={() => navigate("/admin/member")} className="text-[#c0392b] text-[10px] font-bold">LIHAT SEMUA</button>
                     </div>
                     <div className="p-2">
-                        {members.slice(0, 3).length > 0 ? (
-                            members.slice(0, 3).map((m, i) => (
+                        {recent_members.length > 0 ? (
+                            recent_members.map((m, i) => (
                                 <div key={m.id} className="flex items-center justify-between p-3 rounded-2xl hover:bg-white/5 transition-colors">
                                     <div className="flex items-center gap-3">
                                         <div className="w-10 h-10 rounded-xl bg-[#1a1a1a] flex items-center justify-center border border-[#2a2a2a]">
@@ -153,7 +180,7 @@ export default function DashboardAdmin() {
                                     </div>
                                     <div className="text-right">
                                         <p className="text-[10px] font-bold text-[#4aef88]">BARU</p>
-                                        <p className="text-[9px] text-gray-700">10:45 AM</p>
+                                        <p className="text-[9px] text-gray-700">{new Date(m.created_at).toLocaleDateString("id-ID")}</p>
                                     </div>
                                 </div>
                             ))

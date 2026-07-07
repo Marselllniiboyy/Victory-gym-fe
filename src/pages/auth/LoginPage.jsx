@@ -1,24 +1,45 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import api from "../../api/axios";
 
 export default function LoginPage() {
     const navigate = useNavigate();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState("");
 
-    const handleLogin = (e) => {
+    const handleLogin = async (e) => {
         e.preventDefault();
+        setLoading(true);
+        setError("");
 
-        // Gunakan trim() untuk menghapus spasi yang tidak sengaja terinput
-        const userEmail = email.toLowerCase().trim();
+        try {
+            const response = await api.post("/login", {
+                email: email.trim(),
+                password: password,
+            });
 
-        if (userEmail.includes("admin")) {
-            navigate("/admin/dashboard");
-        } else if (userEmail.includes("trainer")) {
-            navigate("/trainer/dashboard");
-        } else {
-            navigate("/member/dashboard");
+            const { access_token, user } = response.data;
+
+            // Simpan token dan data user
+            localStorage.setItem("victory_gym_token", access_token);
+            localStorage.setItem("victory_gym_user", JSON.stringify(user));
+
+            // Redirect berdasarkan role
+            if (user.role === "admin") {
+                navigate("/admin/dashboard");
+            } else if (user.role === "trainer") {
+                navigate("/trainer/dashboard");
+            } else {
+                navigate("/member/dashboard");
+            }
+        } catch (err) {
+            console.error(err);
+            setError(err.response?.data?.message || "Login gagal. Periksa kembali email dan password.");
+        } finally {
+            setLoading(false);
         }
     };
 
@@ -55,6 +76,11 @@ export default function LoginPage() {
                     <p className="text-gray-500 text-sm mb-7">Masuk ke akun kamu</p>
 
                     <form onSubmit={handleLogin} className="space-y-4">
+                        {error && (
+                            <div className="bg-red-500/10 border border-red-500/50 text-red-500 text-xs p-3 rounded-xl">
+                                {error}
+                            </div>
+                        )}
 
                         {/* Email */}
                         <div>
@@ -117,9 +143,10 @@ export default function LoginPage() {
                         {/* Tombol Masuk */}
                         <button
                             type="submit"
-                            className="w-full bg-[#c0392b] hover:bg-[#a93226] text-white font-bold py-4 rounded-xl tracking-wider transition-colors"
+                            disabled={loading}
+                            className={`w-full bg-[#c0392b] hover:bg-[#a93226] text-white font-bold py-4 rounded-xl tracking-wider transition-colors ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}
                         >
-                            MASUK
+                            {loading ? "MEMPROSES..." : "MASUK"}
                         </button>
 
                     </form>
@@ -167,7 +194,7 @@ export default function LoginPage() {
 
                     <p className="text-center text-gray-600 text-sm">
                         Belum punya akun?{" "}
-                        <button className="text-[#c0392b] font-semibold">Daftar</button>
+                        <button onClick={() => navigate("/register")} className="text-[#c0392b] font-semibold">Daftar</button>
                     </p>
                 </div>
 

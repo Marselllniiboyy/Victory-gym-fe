@@ -1,37 +1,104 @@
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-
-const dummyMembers = [
-    { id: 1, nama: "Made Marsel", noMember: "VG-2026-0051", paket: "Bulanan", sisaHari: 30, status: "aktif" },
-    { id: 2, nama: "Putu Aldi", noMember: "VG-2026-0050", paket: "Tahunan", sisaHari: 3, status: "hampir" },
-    { id: 3, nama: "Ketut Rina", noMember: "VG-2026-0049", paket: "6 Bulanan", sisaHari: 0, status: "expired" },
-    { id: 4, nama: "Wayan Budi", noMember: "VG-2026-0048", paket: "Harian", sisaHari: 1, status: "aktif" },
-    { id: 5, nama: "Nyoman Sari", noMember: "VG-2026-0047", paket: "Bulanan", sisaHari: 15, status: "aktif" },
-];
+import api from "../../api/axios";
 
 const avatarColors = ["#c0392b", "#185FA5", "#3B6D11", "#854F0B", "#533AB7"];
-
 const filterOptions = ["Semua", "Aktif", "Expired", "Bulanan"];
+
+function RenewModal({ member, onClose, onRenew }) {
+    const [paket, setPaket] = useState(member.paket || "Bulanan");
+    const [metode, setMetode] = useState("Tunai");
+    const [isSaving, setIsSaving] = useState(false);
+
+    const handleSave = async () => {
+        setIsSaving(true);
+        try {
+            await api.post(`/members/${member.id}/renew`, { paket, metode_pembayaran: metode });
+            onRenew();
+            onClose();
+        } catch (err) {
+            console.error(err);
+            alert("Gagal memperpanjang member");
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    return (
+        <>
+            <div className="fixed inset-0 bg-black/80 z-[60] backdrop-blur-sm" onClick={onClose} />
+            <div className="fixed bottom-0 left-0 right-0 z-[70] bg-[#111] rounded-t-3xl p-6 pb-10 animate-slide-up">
+                <div className="w-10 h-1 bg-[#333] rounded-full mx-auto mb-6" />
+                <p className="text-white text-lg font-bold mb-1">Perpanjang Member</p>
+                <p className="text-gray-500 text-sm mb-6">{member.nama} ({member.noMember})</p>
+                
+                <div className="space-y-5">
+                    <div>
+                        <label className="text-gray-400 text-xs uppercase block mb-2 font-medium">Pilih Paket Baru</label>
+                        <select 
+                            value={paket}
+                            onChange={(e) => setPaket(e.target.value)}
+                            className="w-full bg-[#1c1c1c] border border-[#2a2a2a] rounded-xl px-4 py-3.5 text-white outline-none focus:border-[#c0392b]"
+                        >
+                            <option value="Harian">Harian - Rp 15.000</option>
+                            <option value="Bulanan">Bulanan - Rp 150.000</option>
+                            <option value="3 Bulanan">3 Bulanan - Rp 400.000</option>
+                            <option value="6 Bulanan">6 Bulanan - Rp 600.000</option>
+                            <option value="Tahunan">Tahunan - Rp 1.200.000</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label className="text-gray-400 text-xs uppercase block mb-2 font-medium">Metode Pembayaran</label>
+                        <div className="grid grid-cols-2 gap-3">
+                            {["Tunai", "Transfer"].map(m => (
+                                <button
+                                    key={m}
+                                    onClick={() => setMetode(m)}
+                                    className={`py-3 rounded-xl text-sm font-bold border transition-all ${metode === m ? "bg-[#c0392b]/10 border-[#c0392b] text-[#c0392b]" : "bg-[#1c1c1c] border-[#2a2a2a] text-gray-500"}`}
+                                >
+                                    {m}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 pt-4">
+                        <button onClick={onClose} className="bg-[#1c1c1c] border border-[#2a2a2a] rounded-2xl py-4 text-gray-400 text-sm font-bold">Batal</button>
+                        <button onClick={handleSave} disabled={isSaving} className="bg-[#c0392b] rounded-2xl py-4 text-white text-sm font-bold">{isSaving ? "Memproses..." : "Konfirmasi"}</button>
+                    </div>
+                </div>
+            </div>
+        </>
+    );
+}
 
 export default function DataMember() {
     const navigate = useNavigate();
     const [activeFilter, setActiveFilter] = useState("Semua");
     const [search, setSearch] = useState("");
     const [showSearch, setShowSearch] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [members, setMembers] = useState([]);
+    const [selectedMember, setSelectedMember] = useState(null);
 
-    // Load data dengan Lazy Initializer agar stabil
-    const [members, setMembers] = useState(() => {
-        const saved = localStorage.getItem("victory_gym_members");
-        if (saved) return JSON.parse(saved);
-        return dummyMembers;
-    });
-
-    // Pastikan dummy data tersimpan jika localStorage kosong
-    useEffect(() => {
-        const saved = localStorage.getItem("victory_gym_members");
-        if (!saved) {
-            localStorage.setItem("victory_gym_members", JSON.stringify(dummyMembers));
+    const fetchMembers = async () => {
+        setLoading(true);
+        try {
+            const response = await api.get("/members");
+            const mapped = response.data.map(m => ({
+                ...m,
+                noMember: m.no_member,
+                sisaHari: m.sisa_hari
+            }));
+            setMembers(mapped);
+        } catch (err) {
+            console.error("Gagal mengambil data member:", err);
+        } finally {
+            setLoading(false);
         }
+    };
+
+    useEffect(() => {
+        fetchMembers();
     }, []);
 
     const filtered = useMemo(() => {
@@ -39,12 +106,24 @@ export default function DataMember() {
             const matchSearch = (m.nama || "").toLowerCase().includes(search.toLowerCase()) ||
                 (m.noMember || "").toLowerCase().includes(search.toLowerCase());
             if (activeFilter === "Semua") return matchSearch;
-            if (activeFilter === "Aktif") return m.status === "aktif" && matchSearch;
+            if (activeFilter === "Aktif") return (m.status === "aktif" || m.status === "hampir") && matchSearch;
             if (activeFilter === "Expired") return m.status === "expired" && matchSearch;
             if (activeFilter === "Bulanan") return m.paket === "Bulanan" && matchSearch;
             return matchSearch;
         });
     }, [members, search, activeFilter]);
+
+    const handleDelete = async (id, nama) => {
+        if (window.confirm(`Apakah Anda yakin ingin menghapus member ${nama}?`)) {
+            try {
+                await api.delete(`/members/${id}`);
+                setMembers(members.filter(m => m.id !== id));
+            } catch (err) {
+                console.error("Gagal menghapus member:", err);
+                alert("Gagal menghapus member.");
+            }
+        }
+    };
 
     const totalAktif = members.filter(m => m.status === "aktif" || m.status === "hampir").length;
     const akanExpired = members.filter(m => m.status === "hampir").length;
@@ -60,6 +139,22 @@ export default function DataMember() {
         if (member.status === "hampir") return "text-[#f39c12]";
         return "text-white";
     };
+
+    if (loading) {
+        return (
+            <div className="min-h-screen w-full bg-[#0a0a0a] overflow-x-hidden pb-24">
+                <div className="bg-[#111] px-5 pt-12 pb-4 border-b border-[#1e1e1e]">
+                    <div className="h-8 w-32 bg-[#1e1e1e] rounded animate-pulse" />
+                </div>
+                <div className="px-4 mt-4 space-y-4">
+                    <div className="h-10 bg-[#1e1e1e] rounded-full animate-pulse" />
+                    {[1, 2, 3, 4, 5].map(i => (
+                        <div key={i} className="h-24 bg-[#111] border border-[#1e1e1e] rounded-2xl animate-pulse" />
+                    ))}
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen w-full bg-[#0a0a0a] overflow-x-hidden pb-24">
@@ -191,15 +286,21 @@ export default function DataMember() {
 
                                 {/* Actions */}
                                 <div className="flex gap-2">
-                                    <button className="flex-1 bg-[#1e1e1e] border border-[#2a2a2a] rounded-xl py-2 flex items-center justify-center gap-1.5">
+                                    <button 
+                                        onClick={() => navigate(`/admin/member/edit/${member.id}`)}
+                                        className="flex-1 bg-[#1e1e1e] border border-[#2a2a2a] rounded-xl py-2 flex items-center justify-center gap-1.5"
+                                    >
                                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#aaa" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" />
                                         </svg>
                                         <span className="text-gray-400 text-xs font-medium">Detail</span>
                                     </button>
 
-                                    {member.status === "expired" ? (
-                                        <button className="flex-1 bg-[#c0392b] rounded-xl py-2 flex items-center justify-center gap-1.5">
+                                    {member.status === "expired" || member.status === "hampir" ? (
+                                        <button 
+                                            onClick={() => setSelectedMember(member)}
+                                            className="flex-1 bg-[#c0392b] rounded-xl py-2 flex items-center justify-center gap-1.5"
+                                        >
                                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                                 <polyline points="23 4 23 10 17 10" />
                                                 <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
@@ -219,7 +320,10 @@ export default function DataMember() {
                                         </button>
                                     )}
 
-                                    <button className="bg-[#1e1e1e] border border-[#2a2a2a] rounded-xl px-3 py-2 flex items-center justify-center">
+                                    <button
+                                        onClick={() => handleDelete(member.id, member.nama)}
+                                        className="bg-[#1e1e1e] border border-[#2a2a2a] rounded-xl px-3 py-2 flex items-center justify-center"
+                                    >
                                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#c0392b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                             <polyline points="3 6 5 6 21 6" />
                                             <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
@@ -271,6 +375,14 @@ export default function DataMember() {
                 </button>
             </div>
 
+            {selectedMember && (
+                <RenewModal 
+                    member={selectedMember} 
+                    onClose={() => setSelectedMember(null)} 
+                    onRenew={fetchMembers}
+                />
+            )}
+
         </div>
     );
-}
+}

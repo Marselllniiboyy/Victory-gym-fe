@@ -1,42 +1,55 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-
-const DEFAULT_PROFILE = {
-    nama: "Made Marsel Biliana Wijaya",
-};
-
-const getSavedProfile = () => {
-    try {
-        const saved = localStorage.getItem("memberProfile");
-        return saved ? { ...DEFAULT_PROFILE, ...JSON.parse(saved) } : DEFAULT_PROFILE;
-    } catch {
-        return DEFAULT_PROFILE;
-    }
-};
+import api from "../../api/axios";
 
 export default function DashboardMember() {
     const navigate = useNavigate();
+    const [loading, setLoading] = useState(true);
+    const [data, setData] = useState(null);
 
-    // Baca data dari localStorage agar sinkron dengan halaman Profil
-    const [profile] = useState(getSavedProfile);
-    const avatar = localStorage.getItem("memberAvatar");
+    const fetchDashboardData = async () => {
+        setLoading(true);
+        try {
+            const response = await api.get("/member/dashboard");
+            setData(response.data);
+        } catch (err) {
+            console.error("Gagal mengambil data dashboard member:", err);
+        } finally {
+            setLoading(false);
+        }
+    };
 
-    // Ambil nama depan saja untuk sapaan
-    const firstName = profile.nama?.split(" ")[0] ?? "Member";
+    useEffect(() => {
+        fetchDashboardData();
+    }, []);
 
-    // Inisial untuk avatar fallback (maks 2 huruf)
-    const initials = profile.nama
-        ?.split(" ")
-        .slice(0, 2)
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase() ?? "M";
+    if (loading) {
+        return (
+            <div className="min-h-screen w-full bg-[#0a0a0a] overflow-x-hidden pb-20">
+                <div className="bg-[#111] px-5 pt-12 pb-4 flex justify-between items-center">
+                    <div className="space-y-2">
+                        <div className="h-3 w-20 bg-[#1e1e1e] rounded animate-pulse" />
+                        <div className="h-6 w-32 bg-[#1e1e1e] rounded animate-pulse" />
+                    </div>
+                    <div className="w-10 h-10 bg-[#1e1e1e] rounded-xl animate-pulse" />
+                </div>
+                <div className="px-4 mt-4 space-y-4">
+                    <div className="h-40 bg-[#111] border border-[#1e1e1e] rounded-2xl animate-pulse" />
+                    <div className="grid grid-cols-2 gap-3">
+                        <div className="h-24 bg-[#111] border border-[#1e1e1e] rounded-2xl animate-pulse" />
+                        <div className="h-24 bg-[#111] border border-[#1e1e1e] rounded-2xl animate-pulse" />
+                    </div>
+                    <div className="h-64 bg-[#111] border border-[#1e1e1e] rounded-2xl animate-pulse" />
+                </div>
+            </div>
+        );
+    }
 
-    const recentVisits = [
-        { label: "Hari ini", time: "09:32", active: true },
-        { label: "Kemarin", time: "07:15", active: false },
-        { label: "18 Apr 2026", time: "08:45", active: false },
-    ];
+    if (!data) return null;
+
+    const { member, stats, recent_visits } = data;
+    const firstName = member.nama.split(" ")[0];
+    const initials = member.nama.split(" ").slice(0, 2).map(n => n[0]).join("").toUpperCase();
 
     return (
         <div className="min-h-screen w-full bg-[#0a0a0a] overflow-x-hidden pb-20">
@@ -48,10 +61,10 @@ export default function DashboardMember() {
                     <p className="text-white text-lg font-bold">{firstName} 👋</p>
                 </div>
                 <div className="flex items-center gap-3">
-                    <div className="w-2.5 h-2.5 bg-[#c0392b] rounded-full"></div>
+                    <div className="w-2.5 h-2.5 bg-[#4aef88] rounded-full shadow-[0_0_8px_#4aef88]"></div>
                     <div className="w-10 h-10 bg-[#c0392b] rounded-xl overflow-hidden flex items-center justify-center">
-                        {avatar ? (
-                            <img src={avatar} alt="avatar" className="w-full h-full object-cover" />
+                        {member.foto_url ? (
+                            <img src={member.foto_url} alt="avatar" className="w-full h-full object-cover" />
                         ) : (
                             <span className="text-white font-bold text-base">{initials}</span>
                         )}
@@ -68,21 +81,23 @@ export default function DashboardMember() {
                     <div className="flex justify-between items-start mb-4 relative z-10">
                         <div>
                             <p className="text-white/60 text-xs uppercase tracking-widest mb-1">Paket Keanggotaan</p>
-                            <p className="text-white text-xl font-bold">Bulanan</p>
+                            <p className="text-white text-xl font-bold">{member.paket}</p>
                         </div>
-                        <div className="bg-white/20 rounded-lg px-3 py-1">
-                            <p className="text-white text-xs font-semibold">AKTIF</p>
+                        <div className={`bg-white/20 rounded-lg px-3 py-1 ${member.status === 'expired' ? 'bg-red-500/40' : ''}`}>
+                            <p className="text-white text-[10px] font-bold uppercase tracking-widest">{member.status}</p>
                         </div>
                     </div>
                     <div className="flex justify-between items-end relative z-10">
                         <div>
                             <p className="text-white/60 text-xs mb-1">Berakhir</p>
-                            <p className="text-white text-sm font-semibold">20 Mei 2026</p>
+                            <p className="text-white text-sm font-semibold">
+                                {member.tanggal_selesai ? new Date(member.tanggal_selesai).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }) : "-"}
+                            </p>
                         </div>
                         <div className="text-right">
                             <p className="text-white/60 text-xs mb-1">Sisa hari</p>
                             <p className="text-white text-3xl font-bold leading-none">
-                                30 <span className="text-xs font-normal">hari</span>
+                                {member.sisa_hari} <span className="text-xs font-normal">hari</span>
                             </p>
                         </div>
                     </div>
@@ -91,20 +106,20 @@ export default function DashboardMember() {
                 {/* Stats */}
                 <div className="grid grid-cols-2 gap-3">
                     <div className="bg-[#111] rounded-2xl p-4 border border-[#1e1e1e]">
-                        <p className="text-gray-500 text-xs uppercase tracking-wider mb-1">Total Kunjungan</p>
-                        <p className="text-white text-3xl font-bold">48</p>
-                        <p className="text-[#c0392b] text-xs mt-1">Bulan ini: 12x</p>
+                        <p className="text-gray-500 text-[10px] uppercase tracking-wider mb-1">Total Kunjungan</p>
+                        <p className="text-white text-3xl font-bold">{stats.total_visits}</p>
+                        <p className="text-[#c0392b] text-[10px] mt-1 font-bold">ALL TIME</p>
                     </div>
                     <div className="bg-[#111] rounded-2xl p-4 border border-[#1e1e1e]">
-                        <p className="text-gray-500 text-xs uppercase tracking-wider mb-1">Terakhir Masuk</p>
-                        <p className="text-white text-lg font-bold mt-1">Hari ini</p>
-                        <p className="text-[#4aef88] text-xs mt-1">09:32 pagi</p>
+                        <p className="text-gray-500 text-[10px] uppercase tracking-wider mb-1">Terakhir Masuk</p>
+                        <p className="text-white text-lg font-bold mt-1">{stats.last_visit ? stats.last_visit.tanggal : "-"}</p>
+                        <p className="text-[#4aef88] text-[10px] mt-1 font-bold">{stats.last_visit ? stats.last_visit.waktu : ""}</p>
                     </div>
                 </div>
 
                 {/* Quick Menu */}
                 <div>
-                    <p className="text-gray-500 text-xs uppercase tracking-widest mb-3">Menu Utama</p>
+                    <p className="text-gray-500 text-[10px] font-bold uppercase tracking-widest mb-3 ml-1">Menu Utama</p>
                     <div className="grid grid-cols-2 gap-3">
 
                         <button
@@ -117,7 +132,7 @@ export default function DashboardMember() {
                                 </svg>
                             </div>
                             <p className="text-white text-sm font-semibold">Kartu Digital</p>
-                            <p className="text-gray-600 text-xs">QR Code kamu</p>
+                            <p className="text-gray-600 text-[10px]">QR Code kamu</p>
                         </button>
 
                         <button
@@ -130,23 +145,21 @@ export default function DashboardMember() {
                                 </svg>
                             </div>
                             <p className="text-white text-sm font-semibold">Progress</p>
-                            <p className="text-gray-600 text-xs">Lacak latihanmu</p>
+                            <p className="text-gray-600 text-[10px]">Lacak latihanmu</p>
                         </button>
 
                         <button
-                            onClick={() => navigate("/member/trainer")}
+                            onClick={() => navigate("/trainer/member")}
                             className="bg-[#111] border border-[#1e1e1e] rounded-2xl p-4 flex flex-col gap-2 text-left hover:border-[#4a9eff] transition-colors"
                         >
                             <div className="w-9 h-9 bg-[#1e1e1e] rounded-xl flex items-center justify-center">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4a9eff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                     <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
                                     <circle cx="9" cy="7" r="4" />
-                                    <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
                                 </svg>
                             </div>
                             <p className="text-white text-sm font-semibold">Personal Trainer</p>
-                            <p className="text-gray-600 text-xs">Booking sesi</p>
+                            <p className="text-gray-600 text-[10px]">Sesi latihan</p>
                         </button>
 
                         <button
@@ -160,7 +173,7 @@ export default function DashboardMember() {
                                 </svg>
                             </div>
                             <p className="text-white text-sm font-semibold">Riwayat</p>
-                            <p className="text-gray-600 text-xs">Kunjungan gym</p>
+                            <p className="text-gray-600 text-[10px]">Kunjungan gym</p>
                         </button>
 
                     </div>
@@ -168,22 +181,28 @@ export default function DashboardMember() {
 
                 {/* Recent Visits */}
                 <div>
-                    <p className="text-gray-500 text-xs uppercase tracking-widest mb-3">Kunjungan Terakhir</p>
+                    <p className="text-gray-500 text-[10px] font-bold uppercase tracking-widest mb-3 ml-1">Kunjungan Terakhir</p>
                     <div className="bg-[#111] rounded-2xl overflow-hidden border border-[#1e1e1e]">
-                        {recentVisits.map((visit, i) => (
-                            <div
-                                key={i}
-                                className={`px-4 py-3 flex justify-between items-center ${i < recentVisits.length - 1 ? "border-b border-[#1a1a1a]" : ""}`}
-                            >
-                                <div className="flex items-center gap-3">
-                                    <div className={`w-2 h-2 rounded-full ${visit.active ? "bg-[#4aef88]" : "bg-[#555]"}`}></div>
-                                    <p className={`text-sm font-medium ${visit.active ? "text-white" : "text-gray-500"}`}>
-                                        {visit.label}
-                                    </p>
+                        {recent_visits.length > 0 ? (
+                            recent_visits.map((visit, i) => (
+                                <div
+                                    key={i}
+                                    className={`px-4 py-3 flex justify-between items-center ${i < recent_visits.length - 1 ? "border-b border-[#1a1a1a]" : ""}`}
+                                >
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-2 h-2 rounded-full bg-[#4aef88]"></div>
+                                        <p className="text-sm font-medium text-white">
+                                            {visit.label}
+                                        </p>
+                                    </div>
+                                    <p className="text-gray-600 text-[10px] font-bold">{visit.waktu}</p>
                                 </div>
-                                <p className="text-gray-600 text-xs">{visit.time}</p>
+                            ))
+                        ) : (
+                            <div className="p-8 text-center">
+                                <p className="text-gray-600 text-xs italic">Belum ada riwayat kunjungan.</p>
                             </div>
-                        ))}
+                        )}
                     </div>
                 </div>
 

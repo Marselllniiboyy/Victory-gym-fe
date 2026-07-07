@@ -1,49 +1,77 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-
-const DEFAULT_DATA = {
-    noMember: "VG-2026-0051",
-    nama: "Made Marsel Biliana Wijaya",
-    email: "marsel@email.com",
-    noHp: "+62 812-3456-7890",
-    alamat: "Singaraja, Bali",
-    paket: "Bulanan",
-    bergabungSejak: "20 Apr 2026",
-    berlakuHingga: "20 Mei 2026",
-    totalKunjungan: 48,
-    sisaHari: 30,
-    kunjunganBulanIni: 12,
-};
-
-const getSavedProfile = () => {
-    try {
-        const saved = localStorage.getItem("memberProfile");
-        return saved ? { ...DEFAULT_DATA, ...JSON.parse(saved) } : DEFAULT_DATA;
-    } catch {
-        return DEFAULT_DATA;
-    }
-};
+import api from "../../api/axios";
 
 export default function ProfilMember() {
     const navigate = useNavigate();
-    const [memberData] = useState(getSavedProfile);
+    const [loading, setLoading] = useState(true);
+    const [data, setData] = useState(null);
     const [showLogoutModal, setShowLogoutModal] = useState(false);
-    const avatar = localStorage.getItem("memberAvatar");
-    const initials = memberData.nama
-        .split(" ")
-        .slice(0, 2)
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase();
+
+    const fetchProfileData = async () => {
+        setLoading(true);
+        try {
+            // Kita ambil dari dashboard saja karena sudah lengkap statsnya
+            const response = await api.get("/member/dashboard");
+            setData(response.data);
+        } catch (err) {
+            console.error("Gagal mengambil profil member:", err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchProfileData();
+    }, []);
 
     const handleLogout = () => {
         setShowLogoutModal(true);
     };
 
-    const confirmLogout = () => {
-        setShowLogoutModal(false);
-        navigate("/");
+    const confirmLogout = async () => {
+        try {
+            await api.post("/logout");
+            localStorage.removeItem("victory_gym_token");
+            localStorage.removeItem("victory_gym_user");
+            navigate("/");
+        } catch (err) {
+            console.error("Logout gagal:", err);
+            // Tetap hapus storage jika API gagal
+            localStorage.removeItem("victory_gym_token");
+            localStorage.removeItem("victory_gym_user");
+            navigate("/");
+        }
     };
+
+    if (loading) {
+        return (
+            <div className="min-h-screen w-full bg-[#0a0a0a] overflow-x-hidden pb-24">
+                <div className="bg-[#111] px-5 pt-12 pb-4 flex justify-between items-center border-b border-[#1e1e1e]">
+                    <div className="h-6 w-32 bg-[#1e1e1e] rounded animate-pulse mx-auto" />
+                </div>
+                <div className="px-4 mt-6 flex flex-col items-center">
+                    <div className="w-20 h-20 bg-[#1e1e1e] rounded-3xl animate-pulse mb-4" />
+                    <div className="h-6 w-40 bg-[#1e1e1e] rounded animate-pulse mb-2" />
+                    <div className="h-4 w-24 bg-[#1e1e1e] rounded animate-pulse" />
+                </div>
+                <div className="px-4 mt-8 space-y-4">
+                    <div className="h-20 bg-[#111] border border-[#1e1e1e] rounded-2xl animate-pulse" />
+                    <div className="h-40 bg-[#111] border border-[#1e1e1e] rounded-2xl animate-pulse" />
+                </div>
+            </div>
+        );
+    }
+
+    if (!data) return null;
+
+    const { member, stats } = data;
+    const initials = member.nama
+        .split(" ")
+        .slice(0, 2)
+        .map((n) => n[0])
+        .join("")
+        .toUpperCase();
 
     return (
         <div className="min-h-screen w-full bg-[#0a0a0a] overflow-x-hidden pb-24">
@@ -70,31 +98,33 @@ export default function ProfilMember() {
                 <div className="flex flex-col items-center py-5">
                     <div className="relative mb-3">
                         <div className="w-20 h-20 bg-[#c0392b] rounded-3xl overflow-hidden flex items-center justify-center">
-                            {avatar ? (
-                                <img src={avatar} alt="avatar" className="w-full h-full object-cover" />
+                            {member.foto_url ? (
+                                <img src={member.foto_url} alt="avatar" className="w-full h-full object-cover" />
                             ) : (
                                 <span className="text-white text-3xl font-bold">{initials}</span>
                             )}
                         </div>
-                        <div className="absolute -bottom-1 -right-1 w-5 h-5 bg-[#4aef88] rounded-full border-[3px] border-[#0a0a0a]"></div>
+                        <div className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full border-[3px] border-[#0a0a0a] ${member.status === 'aktif' ? 'bg-[#4aef88]' : 'bg-red-500'}`}></div>
                     </div>
-                    <p className="text-white text-lg font-bold mb-1">{memberData.nama}</p>
-                    <p className="text-gray-500 text-sm mb-3">{memberData.noMember}</p>
-                    <div className="bg-[#c0392b]/10 border border-[#c0392b]/30 rounded-lg px-4 py-1">
-                        <p className="text-[#c0392b] text-xs font-semibold">Member Aktif</p>
+                    <p className="text-white text-lg font-bold mb-1">{member.nama}</p>
+                    <p className="text-gray-500 text-sm mb-3">{member.no_member}</p>
+                    <div className={`bg-[#c0392b]/10 border border-[#c0392b]/30 rounded-lg px-4 py-1 ${member.status === 'expired' ? 'bg-red-500/10 border-red-500/30' : ''}`}>
+                        <p className={`text-xs font-semibold uppercase tracking-widest ${member.status === 'expired' ? 'text-red-500' : 'text-[#c0392b]'}`}>
+                            Member {member.status}
+                        </p>
                     </div>
                 </div>
 
                 {/* Stats */}
                 <div className="grid grid-cols-3 gap-2">
                     {[
-                        { value: memberData.totalKunjungan, label: "Kunjungan" },
-                        { value: memberData.sisaHari, label: "Sisa Hari" },
-                        { value: memberData.kunjunganBulanIni, label: "Bulan Ini" },
+                        { value: stats.total_visits, label: "Kunjungan" },
+                        { value: member.sisa_hari, label: "Sisa Hari" },
+                        { value: stats.total_visits, label: "Check-in" }, // Placeholder for now
                     ].map((stat, i) => (
                         <div key={i} className="bg-[#111] border border-[#1e1e1e] rounded-2xl p-3 text-center">
                             <p className="text-white text-xl font-bold">{stat.value}</p>
-                            <p className="text-gray-600 text-xs uppercase tracking-wider mt-1">{stat.label}</p>
+                            <p className="text-gray-600 text-[10px] uppercase tracking-wider mt-1 font-bold">{stat.label}</p>
                         </div>
                     ))}
                 </div>
@@ -102,32 +132,32 @@ export default function ProfilMember() {
                 {/* Informasi Pribadi */}
                 <div className="bg-[#111] border border-[#1e1e1e] rounded-2xl overflow-hidden">
                     <div className="px-4 py-3 border-b border-[#1a1a1a]">
-                        <p className="text-gray-500 text-xs uppercase tracking-widest">Informasi Pribadi</p>
+                        <p className="text-gray-500 text-[10px] uppercase tracking-widest font-bold">Informasi Pribadi</p>
                     </div>
                     {[
                         {
                             icon: <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />,
                             icon2: <circle cx="12" cy="7" r="4" />,
                             label: "Nama Lengkap",
-                            value: memberData.nama,
+                            value: member.nama,
                             stroke: "#666",
                         },
                         {
                             icon: <><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" /><polyline points="22,6 12,13 2,6" /></>,
                             label: "Email",
-                            value: memberData.email,
+                            value: member.email,
                             stroke: "#666",
                         },
                         {
                             icon: <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.56 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />,
                             label: "No. HP",
-                            value: memberData.noHp,
+                            value: member.no_hp,
                             stroke: "#666",
                         },
                         {
                             icon: <><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></>,
                             label: "Alamat",
-                            value: memberData.alamat,
+                            value: member.alamat || "-",
                             stroke: "#666",
                         },
                     ].map((item, i, arr) => (
@@ -147,12 +177,12 @@ export default function ProfilMember() {
                 {/* Keanggotaan */}
                 <div className="bg-[#111] border border-[#1e1e1e] rounded-2xl overflow-hidden">
                     <div className="px-4 py-3 border-b border-[#1a1a1a]">
-                        <p className="text-gray-500 text-xs uppercase tracking-widest">Keanggotaan</p>
+                        <p className="text-gray-500 text-[10px] uppercase tracking-widest font-bold">Keanggotaan</p>
                     </div>
                     {[
-                        { label: "Paket", value: memberData.paket, color: "text-white" },
-                        { label: "Bergabung Sejak", value: memberData.bergabungSejak, color: "text-white" },
-                        { label: "Berlaku Hingga", value: memberData.berlakuHingga, color: "text-[#4aef88]" },
+                        { label: "Paket", value: member.paket, color: "text-white" },
+                        { label: "Bergabung Sejak", value: new Date(member.tgl_daftar || member.created_at).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }), color: "text-white" },
+                        { label: "Berlaku Hingga", value: member.tgl_habis ? new Date(member.tgl_habis).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }) : "-", color: member.status === 'aktif' ? "text-[#4aef88]" : "text-red-500" },
                     ].map((item, i, arr) => (
                         <div key={i} className={`px-4 py-3 flex justify-between items-center ${i < arr.length - 1 ? "border-b border-[#1a1a1a]" : ""}`}>
                             <p className="text-gray-500 text-sm">{item.label}</p>

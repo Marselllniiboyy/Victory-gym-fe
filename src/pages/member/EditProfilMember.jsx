@@ -1,51 +1,40 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-
-const defaultData = {
-    nama: "Made Marsel Biliana Wijaya",
-    email: "marsel@email.com",
-    noHp: "+62 812-3456-7890",
-    alamat: "Singaraja, Bali",
-};
-
-const getSavedProfile = () => {
-    try {
-        const saved = localStorage.getItem("memberProfile");
-        return saved ? JSON.parse(saved) : defaultData;
-    } catch {
-        return defaultData;
-    }
-};
-
-// Kompres gambar ke max 300x300px dengan kualitas JPEG 70%
-// agar tidak melebihi quota localStorage (~5MB)
-const compressImage = (dataUrl, maxSize = 300, quality = 0.7) => {
-    return new Promise((resolve) => {
-        const img = new Image();
-        img.onload = () => {
-            const scale = Math.min(maxSize / img.width, maxSize / img.height, 1);
-            const canvas = document.createElement("canvas");
-            canvas.width = Math.round(img.width * scale);
-            canvas.height = Math.round(img.height * scale);
-            const ctx = canvas.getContext("2d");
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            resolve(canvas.toDataURL("image/jpeg", quality));
-        };
-        img.src = dataUrl;
-    });
-};
+import api from "../../api/axios";
 
 export default function EditProfilMember() {
     const navigate = useNavigate();
     const fileInputRef = useRef(null);
 
-    const [form, setForm] = useState(getSavedProfile);
-    const [avatarPreview, setAvatarPreview] = useState(
-        () => localStorage.getItem("memberAvatar") || null
-    );
+    const [form, setForm] = useState({
+        nama: "",
+        email: "",
+        no_hp: "",
+        alamat: "",
+        jenis_kelamin: "",
+    });
+    const [avatarPreview, setAvatarPreview] = useState(null);
+    const [selectedFile, setSelectedFile] = useState(null);
+    const [loading, setLoading] = useState(true);
     const [errors, setErrors] = useState({});
     const [isSaving, setIsSaving] = useState(false);
     const [savedSuccess, setSavedSuccess] = useState(false);
+
+    useEffect(() => {
+        const fetchProfile = async () => {
+            try {
+                const response = await api.get("/member/profile");
+                const { nama, email, no_hp, alamat, jenis_kelamin, foto_url } = response.data;
+                setForm({ nama, email, no_hp, alamat: alamat || "", jenis_kelamin });
+                if (foto_url) setAvatarPreview(foto_url);
+            } catch (err) {
+                console.error("Gagal ambil profil:", err);
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchProfile();
+    }, []);
 
     const handleChange = (field, value) => {
         setForm((prev) => ({ ...prev, [field]: value }));
@@ -55,13 +44,8 @@ export default function EditProfilMember() {
     const validate = () => {
         const newErrors = {};
         if (!form.nama.trim()) newErrors.nama = "Nama tidak boleh kosong";
-        if (!form.email.trim()) {
-            newErrors.email = "Email tidak boleh kosong";
-        } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
-            newErrors.email = "Format email tidak valid";
-        }
-        if (!form.noHp.trim()) newErrors.noHp = "No. HP tidak boleh kosong";
-        if (!form.alamat.trim()) newErrors.alamat = "Alamat tidak boleh kosong";
+        if (!form.no_hp.trim()) newErrors.no_hp = "No. HP tidak boleh kosong";
+        if (!form.jenis_kelamin) newErrors.jenis_kelamin = "Pilih jenis kelamin";
         return newErrors;
     };
 
@@ -72,39 +56,70 @@ export default function EditProfilMember() {
             return;
         }
         setIsSaving(true);
-        // Simulate API call
-        await new Promise((r) => setTimeout(r, 1200));
-        // Simpan ke localStorage agar ProfilMember bisa membacanya5r5dfcawqsrawrqc
-        localStorage.setItem("memberProfile", JSON.stringify(form));
-        if (avatarPreview) {
-            try {
-                localStorage.setItem("memberAvatar", avatarPreview);
-            } catch (e) {
-                // Jika masih melebihi quota, hapus avatar lama dan coba lagi
-                localStorage.removeItem("memberAvatar");
-                try {
-                    localStorage.setItem("memberAvatar", avatarPreview);
-                } catch {
-                    console.warn("Avatar terlalu besar untuk disimpan, dilewati.");
-                }
+        setErrors({}); // Reset errors
+        try {
+            const formData = new FormData();
+            formData.append("_method", "PUT");
+            formData.append("nama", form.nama);
+            formData.append("no_hp", form.no_hp);
+            formData.append("alamat", form.alamat || "");
+            formData.append("jenis_kelamin", form.jenis_kelamin);
+            if (selectedFile) {
+                formData.append("foto", selectedFile);
             }
+
+            await api.post("/member/profile/update", formData, {
+                headers: { "Content-Type": "multipart/form-data" },
+            });
+
+            setSavedSuccess(true);
+            // Update local storage user name if changed
+            const user = JSON.parse(localStorage.getItem("victory_gym_user") || "{}");
+            localStorage.setItem("victory_gym_user", JSON.stringify({ ...user, name: form.nama }));
+            
+            setTimeout(() => navigate("/member/profil"), 1200);
+        } catch (err) {
+            console.error("Gagal simpan profil:", err);
+            if (err.response && err.response.status === 422) {
+                setErrors(err.response.data.errors);
+            } else {
+                alert("Gagal menyimpan profil. Silakan coba lagi.");
+            }
+        } finally {
+            setIsSaving(false);
         }
-        setIsSaving(false);
-        setSavedSuccess(true);
-        setTimeout(() => navigate("/member/profil"), 1200);
     };
 
     const handleAvatarChange = (e) => {
         const file = e.target.files[0];
         if (!file) return;
+        
+        // Preview local
         const reader = new FileReader();
-        reader.onloadend = async () => {
-            // Kompres sebelum set ke state agar size kecil saat di-save ke localStorage
-            const compressed = await compressImage(reader.result);
-            setAvatarPreview(compressed);
+        reader.onloadend = () => {
+            setAvatarPreview(reader.result);
         };
         reader.readAsDataURL(file);
+        setSelectedFile(file);
     };
+
+    if (loading) {
+        return (
+            <div className="min-h-screen w-full bg-[#0a0a0a] overflow-x-hidden pb-10">
+                <div className="bg-[#111] px-5 pt-12 pb-4 border-b border-[#1a1a1a]">
+                    <div className="h-6 w-32 bg-[#1e1e1e] rounded animate-pulse mx-auto" />
+                </div>
+                <div className="px-4 mt-8 flex flex-col items-center">
+                    <div className="w-24 h-24 bg-[#1e1e1e] rounded-3xl animate-pulse mb-4" />
+                    <div className="space-y-4 w-full">
+                        <div className="h-14 bg-[#111] border border-[#1e1e1e] rounded-xl animate-pulse" />
+                        <div className="h-14 bg-[#111] border border-[#1e1e1e] rounded-xl animate-pulse" />
+                        <div className="h-14 bg-[#111] border border-[#1e1e1e] rounded-xl animate-pulse" />
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     const initials = form.nama
         .split(" ")
@@ -195,23 +210,21 @@ export default function EditProfilMember() {
 
                     {/* Email */}
                     <div>
-                        <label className="text-gray-400 text-xs font-medium tracking-wider uppercase block mb-2">
-                            Email
+                        <label className="text-gray-400 text-xs font-medium tracking-wider uppercase block mb-2 opacity-50">
+                            Email (Tidak dapat diubah)
                         </label>
-                        <div className={`bg-[#111] border rounded-xl px-4 py-3 flex items-center gap-3 transition-colors focus-within:border-[#c0392b] ${errors.email ? "border-[#c0392b]" : "border-[#2a2a2a]"}`}>
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#666" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <div className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-xl px-4 py-3 flex items-center gap-3 opacity-50 cursor-not-allowed">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#444" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                 <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
                                 <polyline points="22,6 12,13 2,6" />
                             </svg>
                             <input
                                 type="email"
+                                disabled
                                 value={form.email}
-                                onChange={(e) => handleChange("email", e.target.value)}
-                                placeholder="contoh@email.com"
-                                className="bg-transparent text-white text-sm flex-1 outline-none placeholder-gray-600"
+                                className="bg-transparent text-gray-600 text-sm flex-1 outline-none cursor-not-allowed"
                             />
                         </div>
-                        {errors.email && <p className="text-[#c0392b] text-xs mt-1 ml-1">{errors.email}</p>}
                     </div>
 
                     {/* No. HP */}
@@ -219,19 +232,19 @@ export default function EditProfilMember() {
                         <label className="text-gray-400 text-xs font-medium tracking-wider uppercase block mb-2">
                             No. HP
                         </label>
-                        <div className={`bg-[#111] border rounded-xl px-4 py-3 flex items-center gap-3 transition-colors focus-within:border-[#c0392b] ${errors.noHp ? "border-[#c0392b]" : "border-[#2a2a2a]"}`}>
+                        <div className={`bg-[#111] border rounded-xl px-4 py-3 flex items-center gap-3 transition-colors focus-within:border-[#c0392b] ${errors.no_hp ? "border-[#c0392b]" : "border-[#2a2a2a]"}`}>
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#666" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                 <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.56 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
                             </svg>
                             <input
                                 type="tel"
-                                value={form.noHp}
-                                onChange={(e) => handleChange("noHp", e.target.value)}
-                                placeholder="+62 8xx-xxxx-xxxx"
+                                value={form.no_hp}
+                                onChange={(e) => handleChange("no_hp", e.target.value)}
+                                placeholder="08xx-xxxx-xxxx"
                                 className="bg-transparent text-white text-sm flex-1 outline-none placeholder-gray-600"
                             />
                         </div>
-                        {errors.noHp && <p className="text-[#c0392b] text-xs mt-1 ml-1">{errors.noHp}</p>}
+                        {errors.no_hp && <p className="text-[#c0392b] text-xs mt-1 ml-1">{errors.no_hp}</p>}
                     </div>
 
                     {/* Alamat */}
@@ -239,7 +252,7 @@ export default function EditProfilMember() {
                         <label className="text-gray-400 text-xs font-medium tracking-wider uppercase block mb-2">
                             Alamat
                         </label>
-                        <div className={`bg-[#111] border rounded-xl px-4 py-3 flex items-start gap-3 transition-colors focus-within:border-[#c0392b] ${errors.alamat ? "border-[#c0392b]" : "border-[#2a2a2a]"}`}>
+                        <div className="bg-[#111] border border-[#2a2a2a] rounded-xl px-4 py-3 flex items-start gap-3 transition-colors focus-within:border-[#c0392b]">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#666" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 flex-shrink-0">
                                 <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
                                 <circle cx="12" cy="10" r="3" />
@@ -252,8 +265,37 @@ export default function EditProfilMember() {
                                 className="bg-transparent text-white text-sm flex-1 outline-none placeholder-gray-600 resize-none"
                             />
                         </div>
-                        {errors.alamat && <p className="text-[#c0392b] text-xs mt-1 ml-1">{errors.alamat}</p>}
                     </div>
+
+                    {/* Jenis Kelamin */}
+                    <div>
+                        <label className="text-gray-400 text-xs font-medium tracking-wider uppercase block mb-2">
+                            Jenis Kelamin
+                        </label>
+                        <div className="grid grid-cols-2 gap-3">
+                            {["Laki-laki", "Perempuan"].map((jk) => (
+                                <button
+                                    key={jk}
+                                    type="button"
+                                    onClick={() => handleChange("jenis_kelamin", jk)}
+                                    className={`py-3 rounded-xl border text-sm font-medium transition-all ${
+                                        form.jenis_kelamin === jk
+                                            ? "bg-[#c0392b]/10 border-[#c0392b] text-white"
+                                            : "bg-[#111] border-[#2a2a2a] text-gray-500 hover:border-[#444]"
+                                    } ${errors.jenis_kelamin ? "border-[#c0392b]" : ""}`}
+                                >
+                                    {jk}
+                                </button>
+                            ))}
+                        </div>
+                        {errors.jenis_kelamin && <p className="text-[#c0392b] text-xs mt-1 ml-1">{Array.isArray(errors.jenis_kelamin) ? errors.jenis_kelamin[0] : errors.jenis_kelamin}</p>}
+                    </div>
+
+                    {errors.foto && (
+                        <div className="bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3">
+                            <p className="text-red-500 text-xs font-medium">{Array.isArray(errors.foto) ? errors.foto[0] : errors.foto}</p>
+                        </div>
+                    )}
 
                 </div>
 
